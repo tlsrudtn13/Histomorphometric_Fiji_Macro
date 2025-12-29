@@ -1,9 +1,61 @@
 /*
  * Macro Name: Histomorphometric Analysis
- 
+ Version : v2 (Pre-check process added, Fixed ROI offet during repeat runing)
  */
 
+
 requires("1.53");
+
+// ============================================================
+// 0. PRE-CHECK & AUTO-RESET (Compatibility Mode)
+// ============================================================
+if (nImages() == 0) exit("Error: No image open.");
+
+// [Cleanup] Close previous preview window if open
+if (isOpen("Analysis_Preview")) {
+    selectWindow("Analysis_Preview");
+    close();
+}
+// Reselect original image
+if (nImages() > 0) selectImage(1); 
+
+// Check ROI Manager
+if (roiManager("count") == 0) {
+    exit("Error: ROI Manager is empty. Please add the 'Bone ROI' first.");
+}
+
+// If extraneous ROIs exist (more than 1), ask to reset
+if (roiManager("count") > 1) {
+    msg = "Multiple ROIs detected in the Manager.\n" +
+          "The macro will KEEP the 1st ROI (Bone ROI) and DELETE all others.\n" +
+          "It will also clear the Results table and Log window.\n\n" +
+          "Click [OK] to RESET and Run.\n" +
+          "Click [Cancel] to STOP.";
+
+    // [FIX] Use standard Dialog for compatibility with older ImageJ versions
+    Dialog.create("Reset Analysis?");
+    Dialog.addMessage(msg);
+    // Standard OK/Cancel buttons will appear. 
+    // If user clicks Cancel, the macro stops automatically here.
+    Dialog.show(); 
+
+    // --- Code below runs only if OK is clicked ---
+    
+    // 1. Delete all ROIs starting from the last one down to index 1
+    count = roiManager("count");
+    for (i = count - 1; i >= 1; i--) {
+        roiManager("Select", i);
+        roiManager("Delete");
+    }
+    
+    // 2. Select the remaining Bone ROI (Index 0) to ensure readiness
+    roiManager("Select", 0);
+    
+    // 3. Clear Windows
+    run("Clear Results");
+    print("\\Clear");
+    print("--- System Reset: Previous grids deleted. Ready to analyze. ---");
+}
 
 // ============================================================
 // 1. User Parameters & Setup
@@ -126,6 +178,9 @@ roiManager("Rename", boneRoiName);
 
 // Get Bone Bounding Box for Speed Optimization
 getSelectionBounds(boneX, boneY, boneW, boneH);
+
+// [FIX] Deselect ROI to ensure full image duplication (prevents coordinate offset)
+run("Select None"); 
 
 // Prepare Preview Image
 run("Duplicate...", "title=[Analysis_Preview]");
