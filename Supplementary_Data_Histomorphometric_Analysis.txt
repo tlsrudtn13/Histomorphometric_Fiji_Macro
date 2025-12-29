@@ -7,7 +7,7 @@
 requires("1.53");
 
 // ============================================================
-// 0. PRE-CHECK & AUTO-RESET (Compatibility Mode)
+// V2_0. PRE-CHECK & AUTO-RESET (Compatibility Mode)
 // ============================================================
 if (nImages() == 0) exit("Error: No image open.");
 
@@ -110,10 +110,20 @@ if (nImages() == 0) exit("Error: No image open.");
 run("ROI Manager...");
 if (roiManager("count") == 0) exit("Error: ROI Manager is empty. Please add the 'Bone ROI' first.");
 
-// Scale Check
+// --- [V2_UPDATED] Scale Check with Popup Warning ---
 getPixelSize(unit, pw, ph, pd);
 if (unit == "pixel" || unit == "pixels") {
-    print("Warning: Image is not calibrated! Units will be in pixels.");
+    warnMsg = "⚠️ WARNING: Image is not calibrated! ⚠️\n\n" + 
+              "The current unit is set to PIXELS.\n" +
+              "Measurements will NOT be in micrometers (µm).\n\n" + 
+              "Click [OK] to proceed using pixels.\n" + 
+              "Click [Cancel] to stop and calibrate (Analyze > Set Scale).";
+    
+    Dialog.create("Calibration Check");
+    Dialog.addMessage(warnMsg);
+    Dialog.show(); // Stops macro if Cancel is clicked
+    
+    print("Warning: User chose to proceed with uncalibrated image (Pixels).");
 }
 pixUm = pw; // pixel width
 tilePx = Math.max(1, round(tileSizeUm / pixUm));
