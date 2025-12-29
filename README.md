@@ -3,7 +3,7 @@ An automated Fiji/ImageJ macro for standardized histomorphometric analysis of os
 
 This macro was developed for the study:
 
-"Preventive effect of the sclerostin antibody on the development of the medication-related osteonecrosis of jaw (MRONJ) in a rat tooth extraction model" 
+"Preventive effect of the sclerostin antibody on the development of medication-related osteonecrosis of the jaw (MRONJ) in a rat tooth extraction model" 
 
 🚀 Key Features
 Automated Grid Sampling: Generates a systematic random grid (customizable tile size) over the bone area to ensure unbiased sampling.
