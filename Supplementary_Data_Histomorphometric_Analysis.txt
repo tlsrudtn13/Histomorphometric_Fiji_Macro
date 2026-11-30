@@ -1,163 +1,166 @@
 /*
-• Macro Name: Histomorphometric Analysis Version : v2.2 (Fixed Image Scaling, Coordinate Bug & Smart Quotes)
-*/
+ * Histomorphometric Analysis Macro (v2.3)
+ * Fiji/ImageJ macro (IJ1) for grid-based quantification of osteocyte viability
+ * (empty vs. filled lacunae) and necrotic bone area.
+ *
+ * Supplementary Code S1 of:
+ *   Shin KS, Lee HS, Park HL, Jo HK, Yu HY, Seok H. Med Oral Patol Oral Cir Bucal. 2026.
+ *   doi:10.4317/medoral.28409
+ * Repository: https://github.com/tlsrudtn13/Histomorphometric_Fiji_Macro (MIT License)
+ *
+ * Input : open image (spatially calibrated in um), Bone ROI as the first entry in the
+ *         ROI Manager, and a Cell Counter marker file (.xml).
+ * Output: preview image with tile outlines and lacunae, renamed tile ROIs, and a
+ *         Results table with per-tile values and a TOTAL row.
+ *
+ * v2.3: comments and redundant code cleaned up; the original image's calibration is
+ *       now restored after the run. Tile classification and all output values are
+ *       unchanged from v2.2 (the version used in the article).
+ */
 
 requires("1.53");
 
-// ============================================================ 
-// V2_0. PRE-CHECK & AUTO-RESET (Compatibility Mode) 
-// ============================================================ 
+// ============================================================
+// 0. Pre-check and reset
+// ============================================================
 if (nImages() == 0) exit("Error: No image open.");
 
-// [Cleanup] Close previous preview window if open 
-if (isOpen("Analysis_Preview")) { 
-    selectWindow("Analysis_Preview"); 
-    close(); 
-} 
-// Reselect original image 
-if (nImages() > 0) selectImage(1);
+// Close the preview left by a previous run
+if (isOpen("Analysis_Preview")) {
+    selectWindow("Analysis_Preview");
+    close();
+}
+selectImage(1);
+origID = getImageID();
 
-// Check ROI Manager 
-if (roiManager("count") == 0) { 
-    exit("Error: ROI Manager is empty. Please add the 'Bone ROI' first."); 
+if (roiManager("count") == 0) {
+    exit("Error: ROI Manager is empty. Please add the 'Bone ROI' first.");
 }
 
-// If extraneous ROIs exist (more than 1), ask to reset 
-if (roiManager("count") > 1) { 
-    msg = "Multiple ROIs detected in the Manager.\n" + 
-          "The macro will KEEP the 1st ROI (Bone ROI) and DELETE all others.\n" + 
-          "It will also clear the Results table and Log window.\n\n" + 
-          "Click [OK] to RESET and Run.\n" + 
+// Keep only the first ROI (Bone ROI); OK = reset and run, Cancel = stop
+if (roiManager("count") > 1) {
+    msg = "Multiple ROIs detected in the Manager.\n" +
+          "The macro will KEEP the 1st ROI (Bone ROI) and DELETE all others.\n" +
+          "It will also clear the Results table and Log window.\n\n" +
+          "Click [OK] to RESET and Run.\n" +
           "Click [Cancel] to STOP.";
 
     Dialog.create("Reset Analysis?");
     Dialog.addMessage(msg);
-    Dialog.show(); 
+    Dialog.show();
 
-    count = roiManager("count");
-    for (i = count - 1; i >= 1; i--) {
+    for (i = roiManager("count") - 1; i >= 1; i--) {
         roiManager("Select", i);
         roiManager("Delete");
     }
-
     roiManager("Select", 0);
     run("Clear Results");
-    print("\\Clear");
-    print("--- System Reset: Previous grids deleted. Ready to analyze. ---");
 }
 
-// ============================================================ 
-// 1. User Parameters & Setup 
-// ============================================================ 
-Dialog.create("Histomorphometry Settings"); 
-Dialog.addMessage("--- 1. Grid Settings ---"); 
-Dialog.addNumber("Grid Tile Size (um)", 200); 
+// ============================================================
+// 1. Parameters
+// ============================================================
+Dialog.create("Histomorphometry Settings");
+Dialog.addMessage("--- 1. Grid Settings ---");
+Dialog.addNumber("Grid Tile Size (um)", 200);
 Dialog.addNumber("Random Seed (0 = Random)", 0);
 
-Dialog.addMessage("--- 2. Cell Counter Settings ---"); 
-Dialog.addNumber("Empty Lacunae Type ID", 1); 
+Dialog.addMessage("--- 2. Cell Counter Settings ---");
+Dialog.addNumber("Empty Lacunae Type ID", 1);
 Dialog.addNumber("Filled Lacunae Type ID", 2);
 
-Dialog.addMessage("--- 3. Classification Thresholds ---"); 
-Dialog.addNumber("Necrosis: Min Empty Count (>=", 7); 
+Dialog.addMessage("--- 3. Classification Thresholds ---");
+Dialog.addNumber("Necrosis: Min Empty Count (>=", 7);
 Dialog.addNumber("Necrosis: Min Empty Ratio % (>=", 60);
 
-Dialog.addMessage("--- 4. Visualization Options ---"); 
-Dialog.addCheckbox("Draw Points on Preview", true); 
-Dialog.addMessage("[Bone Areas - Outline Only]"); 
-Dialog.addNumber("Vital Bone: Border Width", 2); 
-Dialog.addString("Vital Bone: Color", "blue"); 
-Dialog.addNumber("Necrotic Bone: Border Width", 5); 
-Dialog.addString("Necrotic Bone: Color", "red"); 
-Dialog.addMessage("[Lacunae Points]"); 
-Dialog.addNumber("Point Radius", 5); 
-Dialog.addString("Empty Lacunae: Color", "red"); 
+Dialog.addMessage("--- 4. Visualization Options ---");
+Dialog.addCheckbox("Draw Points on Preview", true);
+Dialog.addMessage("[Bone Areas - Outline Only]");
+Dialog.addNumber("Vital Bone: Border Width", 2);
+Dialog.addString("Vital Bone: Color", "blue");
+Dialog.addNumber("Necrotic Bone: Border Width", 5);
+Dialog.addString("Necrotic Bone: Color", "red");
+Dialog.addMessage("[Lacunae Points]");
+Dialog.addNumber("Point Radius", 5);
+Dialog.addString("Empty Lacunae: Color", "red");
 Dialog.addString("Filled Lacunae: Color", "blue");
 
 Dialog.show();
 
-// Retrieve parameters 
-tileSizeUm      = Dialog.getNumber(); 
-userSeed        = Dialog.getNumber(); 
-typeEmpty       = Dialog.getNumber(); 
-typeFilled      = Dialog.getNumber(); 
-threshCount     = Dialog.getNumber(); 
-threshRatio     = Dialog.getNumber(); 
-drawPoints      = Dialog.getCheckbox();
+tileSizeUm  = Dialog.getNumber();
+userSeed    = Dialog.getNumber();
+typeEmpty   = Dialog.getNumber();
+typeFilled  = Dialog.getNumber();
+threshCount = Dialog.getNumber();
+threshRatio = Dialog.getNumber();
+drawPoints  = Dialog.getCheckbox();
 
-// Visualization Params 
-vitalStroke     = Dialog.getNumber(); 
-vitalColor      = Dialog.getString(); 
-necStroke       = Dialog.getNumber(); 
-necColor        = Dialog.getString(); 
-pointRadius     = Dialog.getNumber(); 
-colEmpty        = Dialog.getString(); 
-colFilled       = Dialog.getString();
+vitalStroke = Dialog.getNumber();
+vitalColor  = Dialog.getString();
+necStroke   = Dialog.getNumber();
+necColor    = Dialog.getString();
+pointRadius = Dialog.getNumber();
+colEmpty    = Dialog.getString();
+colFilled   = Dialog.getString();
 
-// Check Image & ROI 
-if (nImages() == 0) exit("Error: No image open."); 
-run("ROI Manager..."); 
-if (roiManager("count") == 0) exit("Error: ROI Manager is empty. Please add the 'Bone ROI' first.");
-
-// --- Scale Check --- 
-getPixelSize(unit, pw, ph, pd); 
+// Calibration check (pw, ph = pixel width/height in calibrated units)
+getPixelSize(unit, pw, ph, pd);
 isCalibrated = false;
 
-if (unit == "pixel" || unit == "pixels") { 
-    warnMsg = "⚠️ WARNING: Image is not calibrated! ⚠️\n\n" + 
-              "The current unit is set to PIXELS.\n" + 
-              "Measurements will NOT be in micrometers (um).\n\n" + 
-              "Click [OK] to proceed using pixels.\n" + 
+if (unit == "pixel" || unit == "pixels") {
+    warnMsg = "WARNING: Image is not calibrated!\n\n" +
+              "The current unit is set to PIXELS.\n" +
+              "Measurements will NOT be in micrometers (um).\n\n" +
+              "Click [OK] to proceed using pixels.\n" +
               "Click [Cancel] to stop and calibrate (Analyze > Set Scale).";
 
     Dialog.create("Calibration Check");
     Dialog.addMessage(warnMsg);
-    Dialog.show(); 
+    Dialog.show();
     print("Warning: User chose to proceed with uncalibrated image (Pixels).");
 } else {
     isCalibrated = true;
 }
 
-pixUm = pw; // pixel width 
-tilePx = Math.max(1, round(tileSizeUm / pixUm));
+tilePx = Math.max(1, round(tileSizeUm / pw));
 
-// ============================================================ 
-// 2. Import XML Data 
-// ============================================================ 
-xmlPath = File.openDialog("Select Cell Counter XML File"); 
+// ============================================================
+// 2. Import Cell Counter markers (.xml)
+// ============================================================
+xmlPath = File.openDialog("Select Cell Counter XML File");
 if (!File.exists(xmlPath)) exit("XML file not found.");
 
-print("\\Clear"); 
-print("Parsing XML..."); 
-xmlContent = File.openAsString(xmlPath); 
-xmlContent = replace(xmlContent, "\r", ""); 
-xmlContent = replace(xmlContent, "\n", ""); 
+print("\\Clear");
+print("Parsing XML...");
+xmlContent = File.openAsString(xmlPath);
+xmlContent = replace(xmlContent, "\r", "");
+xmlContent = replace(xmlContent, "\n", "");
 xmlContent = replace(xmlContent, "\t", "");
 
-coordX_E = newArray(0); coordY_E = newArray(0); 
+coordX_E = newArray(0); coordY_E = newArray(0);
 coordX_F = newArray(0); coordY_F = newArray(0);
 
-pos = 0; 
-while (true) { 
-    bs = indexOf(xmlContent, "<Marker_Type>", pos); 
-    if (bs < 0) break; 
-    be = indexOf(xmlContent, "</Marker_Type>", bs+13); 
-    block = substring(xmlContent, bs, be); 
+pos = 0;
+while (true) {
+    bs = indexOf(xmlContent, "<Marker_Type>", pos);
+    if (bs < 0) break;
+    be = indexOf(xmlContent, "</Marker_Type>", bs + 13);
+    block = substring(xmlContent, bs, be);
     pos = be + 13;
 
-    t1 = indexOf(block, "<Type>"); 
-    t2 = indexOf(block, "</Type>", t1+6);
-    typeID = extractInt(substring(block, t1+6, t2));
+    t1 = indexOf(block, "<Type>");
+    t2 = indexOf(block, "</Type>", t1 + 6);
+    typeID = extractInt(substring(block, t1 + 6, t2));
 
     q = 0;
     while (true) {
         mx1 = indexOf(block, "<MarkerX>", q); if (mx1 < 0) break;
-        mx2 = indexOf(block, "</MarkerX>", mx1+9);
-        my1 = indexOf(block, "<MarkerY>", mx2); 
-        my2 = indexOf(block, "</MarkerY>", my1+9);
-        
-        xx = extractInt(substring(block, mx1+9, mx2));
-        yy = extractInt(substring(block, my1+9, my2));
+        mx2 = indexOf(block, "</MarkerX>", mx1 + 9);
+        my1 = indexOf(block, "<MarkerY>", mx2);
+        my2 = indexOf(block, "</MarkerY>", my1 + 9);
+
+        xx = extractInt(substring(block, mx1 + 9, mx2));
+        yy = extractInt(substring(block, my1 + 9, my2));
 
         if (typeID == typeEmpty) {
             coordX_E = appendToArray(coordX_E, xx); coordY_E = appendToArray(coordY_E, yy);
@@ -166,126 +169,118 @@ while (true) {
         }
         q = my2 + 10;
     }
-} 
+}
 print("Markers loaded: Empty=" + coordX_E.length + ", Filled=" + coordX_F.length);
 
-// ============================================================ 
-// 3. Prepare Bone ROI & Image Copy
-// ============================================================ 
-selectImage(1); // Ensure original image is selected
-boneIdx = 0; 
-roiManager("Select", boneIdx); 
-sType = selectionType(); 
-if (sType >= 5 && sType <= 7) run("Line to Area");
+// ============================================================
+// 3. Prepare Bone ROI and preview image
+// ============================================================
+selectImage(origID);
+boneIdx = 0;
+roiManager("Select", boneIdx);
+sType = selectionType();
+if (sType >= 5 && sType <= 7) run("Line to Area");   // line selections -> area
 
-boneRoiName = getInfo("selection.name"); 
-if (boneRoiName == "") boneRoiName = "Bone_ROI"; 
+boneRoiName = getInfo("selection.name");
+if (boneRoiName == "") boneRoiName = "Bone_ROI";
 roiManager("Rename", boneRoiName);
 
-// Get Bone Bounding Box for Speed Optimization 
+// Bounding box, used to skip tiles that cannot overlap the bone
 getSelectionBounds(boneX, boneY, boneW, boneH);
 
-// [핵심 수정 1] 선택 영역 해제: ROI가 선택된 상태에서 Duplicate하면 이미지가 잘리는 현상 완벽 방지
+// Deselect before duplicating, otherwise the copy is cropped to the ROI
 run("Select None");
 
-// [핵심 수정 2] 복제 및 분석 전 스케일을 픽셀(Pixel) 단위로 초기화
-// 이렇게 해야 Fiji의 내부 좌표계와 XML의 좌표가 어긋나지 않음
+// Work in pixel units so that ROI and Cell Counter coordinates match;
+// the calibration is restored in section 4
 if (isCalibrated) {
     run("Set Scale...", "distance=0 known=0 unit=pixel");
 }
 
-// Prepare Preview Image 
-run("Duplicate...", "title=[Analysis_Preview]"); 
-previewID = getImageID(); 
-selectImage(previewID); 
-run("Remove Overlay"); 
+run("Duplicate...", "title=[Analysis_Preview]");
+previewID = getImageID();
+run("Remove Overlay");
 roiManager("Show None");
 
-// ============================================================ 
-// 4. Processing: Grid -> Intersect -> Analyze 
-// ============================================================ 
-print("--- Starting Analysis ---"); 
-setBatchMode(true); 
+// ============================================================
+// 4. Grid -> intersection with Bone ROI -> lacunae count
+// ============================================================
+setBatchMode(true);
 
 getDimensions(W, H, C, Z, T);
 
-currentSeed = userSeed; 
-if (userSeed == 0) { currentSeed = getTime(); } 
-random("seed", currentSeed); 
-print("Random Seed Used: " + currentSeed); 
+currentSeed = userSeed;
+if (userSeed == 0) currentSeed = getTime();
+random("seed", currentSeed);
 
-seedX = floor(random() * tilePx); 
+// Random grid offset
+seedX = floor(random() * tilePx);
 seedY = floor(random() * tilePx);
 
-resNames = newArray(0); resStatus = newArray(0); 
-resArea = newArray(0); resEmpty = newArray(0); 
-resFilled = newArray(0); resRatio = newArray(0); 
+resNames = newArray(0); resStatus = newArray(0);
+resArea = newArray(0); resEmpty = newArray(0);
+resFilled = newArray(0); resRatio = newArray(0);
 resIsNec = newArray(0);
 
 countProcessed = 0;
 
-for (yy = -seedY; yy < H; yy += tilePx) { 
-    for (xx = -seedX; xx < W; xx += tilePx) {
-        
-        x = Math.max(0, xx); 
-        y = Math.max(0, yy);
-        
-        cutX = 0; if (xx < 0) cutX = -xx;
-        cutY = 0; if (yy < 0) cutY = -yy;
-        
+for (gy = -seedY; gy < H; gy += tilePx) {
+    for (gx = -seedX; gx < W; gx += tilePx) {
+
+        // Clip tiles at the image border
+        x = Math.max(0, gx);
+        y = Math.max(0, gy);
+        cutX = 0; if (gx < 0) cutX = -gx;
+        cutY = 0; if (gy < 0) cutY = -gy;
         w = Math.min(tilePx - cutX, W - x);
         h = Math.min(tilePx - cutY, H - y);
-        
+
         if (w > 0 && h > 0) {
             if (x < boneX + boneW && x + w > boneX && y < boneY + boneH && y + h > boneY) {
-                
+
                 makeRectangle(x, y, w, h);
                 roiManager("Add");
                 tempTileIdx = roiManager("count") - 1;
-                
+
                 roiManager("Select", newArray(boneIdx, tempTileIdx));
                 roiManager("AND");
-                
+
                 if (selectionType() != -1) {
+                    // Keep the intersection, remove the temporary tile
                     roiManager("Add");
-                    intIdx = roiManager("count") - 1; 
-                    
                     roiManager("Select", tempTileIdx);
                     roiManager("Delete");
-                    
-                    intIdx = intIdx - 1;
+                    intIdx = roiManager("count") - 1;
                     roiManager("Select", intIdx);
-                    
+
                     countProcessed++;
-                    
+
                     getSelectionBounds(bx, by, bw, bh);
                     getStatistics(areaPix);
-                    
-                    // [핵심 수정 3] 픽셀로 측정된 면적에 원래 단위(pw, ph)를 곱하여 um 단위 면적으로 복구
-                    areaUm = areaPix * pw * ph;
-                    
+                    areaUm = areaPix * pw * ph;   // pixel area -> calibrated area
+
                     cE = 0; cF = 0;
-                    
-                    for (k=0; k<coordX_E.length; k++) {
+                    for (k = 0; k < coordX_E.length; k++) {
                         mx = coordX_E[k]; my = coordY_E[k];
-                        if (mx >= bx && mx < bx+bw && my >= by && my < by+bh) {
+                        if (mx >= bx && mx < bx + bw && my >= by && my < by + bh) {
                             if (selectionContains(mx, my)) cE++;
                         }
                     }
-                    for (k=0; k<coordX_F.length; k++) {
+                    for (k = 0; k < coordX_F.length; k++) {
                         mx = coordX_F[k]; my = coordY_F[k];
-                        if (mx >= bx && mx < bx+bw && my >= by && my < by+bh) {
+                        if (mx >= bx && mx < bx + bw && my >= by && my < by + bh) {
                             if (selectionContains(mx, my)) cF++;
                         }
                     }
-                    
+
                     sum = cE + cF;
-                    ratio = 0.0; if (sum>0) ratio = 100.0 * cE / sum;
-                    
+                    ratio = 0.0; if (sum > 0) ratio = 100.0 * cE / sum;
+
+                    // Necrotic if either criterion is met
                     isNec = false;
                     if (cE >= threshCount) isNec = true;
                     if (ratio >= threshRatio) isNec = true;
-                    
+
                     newName = "Grid_" + countProcessed;
                     resNames = appendToArray(resNames, newName);
                     resArea = appendToArray(resArea, areaUm);
@@ -293,29 +288,25 @@ for (yy = -seedY; yy < H; yy += tilePx) {
                     resFilled = appendToArray(resFilled, cF);
                     resRatio = appendToArray(resRatio, ratio);
                     resIsNec = appendToArray(resIsNec, isNec);
-                    
+
                     curStroke = vitalStroke;
                     curColor = vitalColor;
                     curStatus = "Vital";
-                    
                     if (isNec) {
                         curStroke = necStroke;
                         curColor = necColor;
                         curStatus = "NECROSIS";
                     }
-                    
                     resStatus = appendToArray(resStatus, curStatus);
-                    
-                    detailedName = newName + " | " + curStatus + " | E:" + cE + " F:" + cF + " R:" + d2s(ratio,1) + "%";
-                    roiManager("Rename", detailedName);
-                    
+
+                    roiManager("Rename", newName + " | " + curStatus + " | E:" + cE + " F:" + cF + " R:" + d2s(ratio, 1) + "%");
                     roiManager("Select", intIdx);
                     roiManager("Set Color", curColor);
                     roiManager("Set Line Width", curStroke);
-                    
-                    run("Overlay Options...", "stroke="+curColor+" width="+curStroke+" fill=none");
+
+                    run("Overlay Options...", "stroke=" + curColor + " width=" + curStroke + " fill=none");
                     run("Add Selection...");
-                    
+
                 } else {
                     roiManager("Select", tempTileIdx);
                     roiManager("Delete");
@@ -325,31 +316,35 @@ for (yy = -seedY; yy < H; yy += tilePx) {
     }
 }
 
-// [핵심 수정 4] 분석이 모두 끝났으므로 기존에 설정되어 있던 스케일(um 단위)로 되돌림
+// Restore the original calibration on both images
 if (isCalibrated) {
-    run("Set Scale...", "distance=1 known="+pw+" unit="+unit);
+    scaleArgs = "distance=1 known=" + pw + " pixel=" + (ph / pw) + " unit=" + unit;
+    selectImage(origID);
+    run("Set Scale...", scaleArgs);
+    selectImage(previewID);
+    run("Set Scale...", scaleArgs);
 }
 
-// ============================================================ 
-// 5. Final Output & Drawing 
-// ============================================================ 
-setBatchMode(false); 
-run("Select None"); 
+// ============================================================
+// 5. Preview and Results table
+// ============================================================
+setBatchMode(false);
+run("Select None");
 selectImage(previewID);
 
-if (drawPoints) { 
-    if (coordX_E.length > 0) { drawCustomPoints(coordX_E, coordY_E, colEmpty, pointRadius); } 
-    if (coordX_F.length > 0) { drawCustomPoints(coordX_F, coordY_F, colFilled, pointRadius); } 
-    run("Select None"); 
+if (drawPoints) {
+    drawCustomPoints(coordX_E, coordY_E, colEmpty, pointRadius);
+    drawCustomPoints(coordX_F, coordY_F, colFilled, pointRadius);
+    run("Select None");
 }
 
 if (isOpen("Results")) { selectWindow("Results"); run("Close"); }
 
-totalE = 0; totalF = 0; totalArea = 0; totalNecArea = 0; 
-for (i=0; i<resNames.length; i++) { 
-    totalE += resEmpty[i]; 
-    totalF += resFilled[i]; 
-    totalArea += resArea[i]; 
+totalE = 0; totalF = 0; totalArea = 0; totalNecArea = 0;
+for (i = 0; i < resNames.length; i++) {
+    totalE += resEmpty[i];
+    totalF += resFilled[i];
+    totalArea += resArea[i];
     if (resIsNec[i]) totalNecArea += resArea[i];
 
     setResult("ROI Name", i, resNames[i]);
@@ -360,52 +355,58 @@ for (i=0; i<resNames.length; i++) {
     setResult("Area", i, resArea[i]);
 }
 
-last = resNames.length; 
-setResult("ROI Name", last, "TOTAL"); 
-setResult("Status", last, "---"); 
-setResult("Empty", last, totalE); 
+last = resNames.length;
+setResult("ROI Name", last, "TOTAL");
+setResult("Status", last, "---");
+setResult("Empty", last, totalE);
 setResult("Filled", last, totalF);
 
-valEmptyPct = 0; 
-if ((totalE + totalF) > 0) valEmptyPct = 100 * totalE / (totalE + totalF); 
+valEmptyPct = 0;
+if ((totalE + totalF) > 0) valEmptyPct = 100 * totalE / (totalE + totalF);
 setResult("Empty %", last, valEmptyPct);
 
-setResult("Area", last, totalArea); 
+setResult("Area", last, totalArea);
 setResult("Necrotic Area", last, totalNecArea);
 
-valNecPct = 0; 
-if (totalArea > 0) valNecPct = 100 * totalNecArea / totalArea; 
+valNecPct = 0;
+if (totalArea > 0) valNecPct = 100 * totalNecArea / totalArea;
 setResult("Necrotic %", last, valNecPct);
 
-updateResults(); 
-print("Analysis Complete. Processed " + countProcessed + " tiles."); 
-print("Seed Used: " + currentSeed); 
+updateResults();
+print("Analysis Complete. Processed " + countProcessed + " tiles.");
+print("Seed Used: " + currentSeed);
 
-// --- Helper Functions --- 
-function extractInt(s) { 
-    s = replace(replace(replace(s, "\r", ""), "\n", ""), "\t", ""); 
-    out = ""; 
-    for (i=0; i<lengthOf(s); i++) { 
-        ch = substring(s, i, i+1); 
-        if ((ch>="0"&&ch<="9")||ch=="-"||ch==".") out += ch; 
-    } 
-    if (out == "") { return 0; } else { return floor(out + 0); } 
+// ============================================================
+// Helper functions
+// ============================================================
+
+// Integer value of a numeric XML field (non-numeric characters are ignored)
+function extractInt(s) {
+    out = "";
+    for (i = 0; i < lengthOf(s); i++) {
+        ch = substring(s, i, i + 1);
+        if ((ch >= "0" && ch <= "9") || ch == "-" || ch == ".") out += ch;
+    }
+    if (out == "") return 0;
+    return floor(out + 0);
 }
 
-function appendToArray(arr, val) { 
-    n = lengthOf(arr); 
-    o = newArray(n+1); 
-    for(i=0; i<n; i++) o[i]=arr[i]; 
-    o[n] = val; return o; 
+function appendToArray(arr, val) {
+    n = lengthOf(arr);
+    o = newArray(n + 1);
+    for (i = 0; i < n; i++) o[i] = arr[i];
+    o[n] = val;
+    return o;
 }
 
-function drawCustomPoints(X, Y, col, r) { 
-    if (X.length == 0) return; 
-    run("Select None"); 
-    d = 2 * r; 
-    for (i=0; i<X.length; i++) { 
-        makeOval(X[i]-r, Y[i]-r, d, d); 
-        run("Overlay Options...", "stroke="+col+" width=1 fill="+col+" opacity=100"); 
-        run("Add Selection..."); 
-    } 
+// Filled circles of radius r at the marker coordinates, added as overlay
+function drawCustomPoints(X, Y, col, r) {
+    if (X.length == 0) return;
+    run("Select None");
+    d = 2 * r;
+    for (i = 0; i < X.length; i++) {
+        makeOval(X[i] - r, Y[i] - r, d, d);
+        run("Overlay Options...", "stroke=" + col + " width=1 fill=" + col + " opacity=100");
+        run("Add Selection...");
+    }
 }
