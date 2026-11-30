@@ -14,7 +14,7 @@ In that study, the macro was used to quantify empty lacunar density (the princip
 
 | File / folder | Description |
 |---|---|
-| `Supplementary_Data_Histomorphometric_Analysis.txt` | **Main macro (v2.2)**, published as *Supplementary Code S1* (ImageJ macro language, IJ1). |
+| `Supplementary_Data_Histomorphometric_Analysis.txt` | **Main macro (v2.3)**, *Supplementary Code S1* of the article (ImageJ macro language, IJ1). See [Version history](#-version-history). |
 | `Legacy/` | Earlier three-module version (grid generation → intersection → lacunae analysis) with example data. Kept for reference only; use the main macro for new analyses. |
 | `LICENSE` | MIT License. |
 
@@ -77,6 +77,12 @@ Areas are reported in calibrated units (µm²). The indices used in the article 
 - The analysis is **semi-automated**, not observer-independent: Bone ROI delineation and the classification of each lacuna as empty or filled are operator decisions. Blinded assessment is recommended.
 - The grid-derived necrotic area is an operational measure. Interpret it together with threshold-independent lacunar indices (empty lacunar density, proportion of empty lacunae).
 - Thresholds were chosen for rat extraction-socket sections at the resolution used in the article. Validate them for other species, sites, or staining protocols.
+
+## 🕑 Version history
+
+- **v2.3** – Code clean-up (comments, redundant checks and variables). The original image's calibration is now restored after the run; previously, only the preview image got its scale back. Tile classification and all reported values are identical to v2.2.
+- **v2.2** – Version used for the analyses in the article (fixed image scaling and marker coordinate handling).
+- **Legacy** – Three separate modules (`Legacy/`), superseded by the single unified macro.
 
 ## 📝 Citation
 
