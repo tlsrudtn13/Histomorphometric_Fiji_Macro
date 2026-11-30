@@ -3,7 +3,7 @@ LEGACY VERSION (superseded)
 
 These three macros are the earlier, step-by-step version of the analysis.
 They have been replaced by the unified macro in the repository root
-(Supplementary_Data_Histomorphometric_Analysis.txt), which runs all steps
+(Supplementary Code S1 Histomorphometric Analysis.txt), which runs all steps
 in one pass. Use the unified macro for new analyses; see the main README.md.
 
 Files
