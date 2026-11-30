@@ -1,102 +1,98 @@
-Histomorphometric Analysis Fiji Macro
-An automated Fiji/ImageJ macro for standardized histomorphometric analysis of osteocyte viability and bone necrosis. This script streamlines the workflow of grid generation, intersection analysis, and quantification, enhancing reproducibility and efficiency in MRONJ (Medication-Related Osteonecrosis of the Jaw) research.
+# Histomorphometric Analysis Fiji Macro
 
-This macro was developed for the study:
+A semi-automated Fiji/ImageJ macro for grid-based histomorphometric quantification of **osteocyte viability** (empty vs. filled lacunae) and **necrotic bone area** in histological sections. It was developed for rodent models of medication-related osteonecrosis of the jaw (MRONJ) and combines grid generation, bone–grid intersection, lacunar counting, and tile-level necrosis classification in a single run.
 
-"Preventive effect of the sclerostin antibody on the development of medication-related osteonecrosis of the jaw (MRONJ) in a rat tooth extraction model" 
+> This repository is the source of **Supplementary Code S1** of the article below.
 
-🚀 Key Features
-Automated Grid Sampling: Generates a systematic random grid (customizable tile size) over the bone area to ensure unbiased sampling.
+## 📄 Associated publication
 
-Reproducibility: Supports a Random Seed setting, allowing users to replicate the exact same grid positions across different sessions.
+Shin KS, Lee HS, Park HL, Jo HK, Yu HY, Seok H. **Comparative effects of the sclerostin antibody romosozumab and antiresorptive agents on extraction socket healing and medication-related osteonecrosis of the jaw (MRONJ) in a rat model.** *Med Oral Patol Oral Cir Bucal.* 2026. doi: [10.4317/medoral.28409](https://dx.doi.org/10.4317/medoral.28409) *(Ahead of print)*
 
-Intersection Analysis: Automatically identifies bone regions within grid tiles and excludes non-bone areas (marrow, vessels).
+In that study, the macro was used to quantify empty lacunar density (the principal histomorphometric outcome), the proportion of empty lacunae, and grid-derived necrotic bone area in rat extraction sockets 5 weeks after tooth extraction.
 
-Osteocyte Quantification: Counts 'Empty' vs. 'Filled' lacunae based on user-provided Cell Counter data.
+## 📂 Repository contents
 
-Necrosis Classification: Classifies each grid tile as "Vital" or "Necrosis" based on customizable thresholds (e.g., empty lacunae count or ratio).
+| File / folder | Description |
+|---|---|
+| `Supplementary_Data_Histomorphometric_Analysis.txt` | **Main macro (v2.2)**, published as *Supplementary Code S1* (ImageJ macro language, IJ1). |
+| `Legacy/` | Earlier three-module version (grid generation → intersection → lacunae analysis) with example data. Kept for reference only; use the main macro for new analyses. |
+| `LICENSE` | MIT License. |
 
-Visual Output: Generates a color-coded preview image outlining vital (blue) and necrotic (red) areas, with overlay of lacunae points.
+## 🛠 Requirements
 
-Detailed Statistics: Produces a results table with per-tile data and a Total Summary (Necrotic Area %) for the entire ROI.
+- **Fiji** (ImageJ distribution), ImageJ **1.53 or later** — <https://fiji.sc>
+- **Cell Counter** plugin (included in Fiji)
+- Input for each image:
+  - a histological image (e.g., H&E-stained section), spatially calibrated in µm
+  - a **Bone ROI** (polygon of the total bone area, marrow spaces excluded) as the first entry in the ROI Manager
+  - a **Cell Counter `.xml`** file with markers for empty and filled lacunae
 
-🛠 Prerequisites
-Fiji (ImageJ): Download and install from fiji.sc.
+## 📖 Workflow
 
-Requires ImageJ version 1.53 or later.
+### 1. Manual pre-processing (operator-dependent)
 
-Input Data:
+1. **Define the Bone ROI** – Open the image, outline the total bone area with the *Polygon* tool (exclude marrow spaces and vessels), and add it to the ROI Manager (`t`). It must be the **first** ROI.
+2. **Mark lacunae** – *Plugins › Analyze › Cell Counter*. Use **Type 1 = empty lacunae** (no nuclear material) and **Type 2 = filled lacunae** (nucleus present). Mark all lacunae within the Bone ROI and export with **Save Markers** (`.xml`).
+3. **Set scale** – *Analyze › Set Scale*, using the image scale bar, so that units are µm. The macro warns you if the image is uncalibrated.
 
-A histological image (e.g., H&E stained section).
+### 2. Automated analysis
 
-Bone ROI: A manually drawn polygon selection of the total bone area added to the ROI Manager.
+1. With the image open and the Bone ROI loaded, drag and drop `Supplementary_Data_Histomorphometric_Analysis.txt` onto the Fiji toolbar.
+2. In the script editor, choose *Language › IJ1 Macro* and click **Run**.
+3. Set the parameters in the dialog (see below) and click **OK**.
+4. When prompted, select the Cell Counter `.xml` file.
 
-Cell Counter XML: An .xml file containing marker coordinates for empty and filled lacunae (exported from the Cell Counter plugin).
+If extra ROIs are already in the ROI Manager, the macro offers to keep only the first (Bone ROI) and reset the Results and Log windows before running.
 
-📖 Usage Instructions
-1. Manual Pre-processing
-Before running the macro, prepare your image:
+## ⚙️ Parameters
 
-Define Bone ROI: Open the image, use the Polygon Tool to outline the bone area (excluding marrow/vessels), and add it to the ROI Manager (Press t).
+| Parameter | Default (used in the article) | Description |
+|---|---|---|
+| Grid Tile Size (µm) | **200** | Edge length of each square tile (200 × 200 µm = 0.04 mm²). |
+| Random Seed | 0 | `0` = random grid offset; any other value reproduces the same grid. The seed used is printed in the Log. |
+| Empty / Filled Lacunae Type ID | 1 / 2 | Cell Counter marker types. |
+| Necrosis: Min Empty Count (≥) | **7** | A tile is classified as necrotic if it contains ≥ 7 empty lacunae (≈ ≥ 175 empty lacunae/mm² at tile level). |
+| Necrosis: Min Empty Ratio % (≥) | **60** | …or if empty lacunae account for ≥ 60% of all lacunae in the tile (auxiliary rule for partially occupied tiles). |
+| Visualization options | blue / red outlines, point radius 5 | Colors and stroke widths for the preview overlay. |
 
-Note: This must be the first ROI in the list.
+**About the thresholds.** Necrotic bone in rodent MRONJ models is conventionally identified by about 5–10 confluent empty lacunae. The ≥ 7 criterion is the midpoint of that range and is an **operational, tile-level cut-off for the area estimate**, not a universal diagnostic definition of osteonecrosis. In the article, the between-group results were unchanged at thresholds of 5, 7 and 10 (Supplementary Table S1). Empty lacunar density and the proportion of empty lacunae do not depend on these thresholds.
 
-Mark Lacunae: Use Plugins > Analyze > Cell Counter.
+## 📊 Outputs
 
-Type 1: Empty Lacunae
+- **Preview image** (`Analysis_Preview`): vital tiles outlined in blue, necrotic tiles in red, with empty (red) and filled (blue) lacunae as dots.
+- **ROI Manager**: one ROI per analyzed bone–grid intersection, renamed with its statistics, e.g. `Grid_1 | NECROSIS | E:8 F:12 R:40%`.
+- **Results table**: per-tile `Status`, `Empty`, `Filled`, `Empty %`, `Area`, plus a final **`TOTAL`** row with total empty/filled counts, overall `Empty %`, total bone `Area`, `Necrotic Area`, and `Necrotic %`.
 
-Type 2: Filled Lacunae
+Areas are reported in calibrated units (µm²). The indices used in the article can be derived from the `TOTAL` row:
 
-Mark all lacunae and click Save Markers to export the .xml file.
+| Index | Formula |
+|---|---|
+| Empty lacunae (%) | Empty / (Empty + Filled) × 100 |
+| Empty lacunar density (mm⁻²) | Empty / (Area [µm²] ÷ 10⁶) |
+| Necrotic bone area (mm²) | Necrotic Area [µm²] ÷ 10⁶ |
+| Necrotic bone area (%) | Necrotic Area / Area × 100 |
 
-Set Scale: Ensure the image is spatially calibrated (Analyze > Set Scale) in micrometers (µm).
+## ⚠️ Notes and limitations
 
-2. Running the Macro
-Open Fiji.
+- The analysis is **semi-automated**, not observer-independent: Bone ROI delineation and the classification of each lacuna as empty or filled are operator decisions. Blinded assessment is recommended.
+- The grid-derived necrotic area is an operational measure. Interpret it together with threshold-independent lacunar indices (empty lacunar density, proportion of empty lacunae).
+- Thresholds were chosen for rat extraction-socket sections at the resolution used in the article. Validate them for other species, sites, or staining protocols.
 
-Drag and drop the Supplementary_Software_1_Unified_Analysis.ijm file into the Fiji toolbar to open the script editor.
+## 📝 Citation
 
-Click Run.
+If you use this macro, please cite the article above:
 
-3. Parameter Configuration
-A dialog box will appear. Adjust settings as needed:
+```bibtex
+@article{Shin2026Romosozumab,
+  author  = {Shin, Kyung Su and Lee, Hyun Sup and Park, Hae Lim and Jo, Hyeong Kyu and Yu, Hwa Young and Seok, Hyun},
+  title   = {Comparative effects of the sclerostin antibody romosozumab and antiresorptive agents on extraction socket healing and medication-related osteonecrosis of the jaw ({MRONJ}) in a rat model},
+  journal = {Medicina Oral, Patolog{\'i}a Oral y Cirug{\'i}a Bucal},
+  year    = {2026},
+  doi     = {10.4317/medoral.28409},
+  note    = {Ahead of print}
+}
+```
 
-Grid Tile Size: Size of each sampling square (default: 200 µm).
+## 📄 License
 
-Random Seed: Set to 0 for random generation, or enter a specific number to reproduce a previous analysis.
-
-Thresholds: Define criteria for necrosis (e.g., Empty Count ≥ 7 OR Ratio ≥ 60%).
-
-Visualization: Customize colors and stroke widths for the result overlay.
-
-4. Select Data
-When prompted, select the .xml file created in step 1.
-
-📊 Outputs
-Upon completion, the macro generates:
-
-Preview Image:
-
-Vital Bone: Outlined in Blue (default).
-
-Necrotic Bone: Outlined in Red (default).
-
-Dots: Empty (Red) and Filled (Blue) lacunae overlaid on the image.
-
-Results Table:
-
-Quantitative data for each grid tile (Count, Ratio, Area).
-
-TOTAL SUMMARY row at the bottom (Total Area, Necrotic Area, Necrotic %).
-
-ROI Manager:
-
-List of all analyzed grid tiles.
-
-Names are updated with stats: e.g., Grid_1 | NECROSIS | E:8 F:12 R:40%.
-
-📝 Citation
-/// to be continued..
-
-📄 License
-This project is licensed under the MIT License - see the LICENSE file for details.
+Released under the [MIT License](LICENSE).
